@@ -1,0 +1,13 @@
+spade==3.3.3
+aiohttp
+numpy==1.26.4
+pandas==2.0.3
+scikit-learn
+spade
+pandas
+numpy
+matplotlib
+scikit-learn
+joblib
+requests
+ray
