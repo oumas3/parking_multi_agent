@@ -1,220 +1,173 @@
-# Parking_multi_DEV — Multi-Agent Solar-Powered Smart Parking System
+# Multi-Agent Parking & Solar Energy Simulation
 
-> A distributed multi-agent system for intelligent parking management with solar energy optimization, federated machine learning, and real-time coordination across multiple parking facilities.
+A Python simulation of parking allocation, vehicle departures, and weather-aware energy decisions using **SPADE agents communicating over XMPP**. The repository contains three parking-node implementations, a Docker configuration for the Prosody messaging server, and scikit-learn training scripts.
 
----
+![Python](https://img.shields.io/badge/Python-3D314A?style=flat-square&logo=python&logoColor=FFD9E2)
+![Agents](https://img.shields.io/badge/SPADE_%2F_XMPP-8E5572?style=flat-square)
+![ML](https://img.shields.io/badge/scikit--learn-B76E79?style=flat-square&logo=scikitlearn&logoColor=white)
 
-## Table of Contents
+**Status:** experimental simulation. Agent behaviors and training code are inspectable, but a clean three-node run is not independently verified. Federated aggregation is a placeholder, not an implemented feature.
 
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Agents](#agents)
-- [Machine Learning](#machine-learning)
-- [Getting Started](#getting-started)
-- [Configuration](#configuration)
-- [Docker Deployment](#docker-deployment)
-- [Data](#data)
+## What the project explores
 
----
+- Allocating parking spaces and queuing vehicles when capacity is exhausted.
+- Requesting availability from other parking managers and proposing redirects.
+- Simulated vehicle sessions, departures, and invoices in DH.
+- Fetching Rabat weather from OpenWeatherMap for solar-production inputs.
+- Predicting solar output from temperature and cloud cover with a random forest.
+- Simulating buy/sell decisions against a fixed parking demand threshold.
 
-## Overview
+This is a software simulation: it does not operate physical gates, chargers, solar panels, or an electricity-market connection. The agents use explicit behaviors and messages, not LLM reasoning.
 
-`parking_multi_DEV` is a multi-facility smart parking system that integrates:
+## Agent architecture
 
-- **Multi-agent coordination** across 3 independent parking facilities (P1, P2, P3)
-- **Solar energy management** with real-time prediction and grid integration
-- **Federated machine learning** — each parking node trains locally and contributes to a shared global model without sharing raw data
-- **Weather-aware decision making** for energy and occupancy forecasting
-- **Automated entry/exit gate control** with vehicle tracking
-
----
-
-## Architecture
-
-```
-parking_multi_DEV/
-│
-├── P1/   ← Parking Facility 1 (independent node)
-├── P2/   ← Parking Facility 2 (independent node)
-└── P3/   ← Parking Facility 3 (independent node)
+```mermaid
+flowchart TD
+    V[Vehicle agents] -->|PARK_REQUEST| P[Parking manager]
+    P -->|Accept, wait, redirect| V
+    V -->|EXIT_REQUEST| X[Exit agent]
+    X -->|Departure metadata| P
+    P -->|INVOICE| V
+    P <-->|Availability messages| O[Other parking managers]
+    W[Weather agent] --> S[Solar agent]
+    W --> E[Energy manager]
+    S -->|Simulated solar production| E
+    E -->|INITIAL_ENERGY| P
+    E -->|Energy decision| G[Grid agent]
 ```
 
-Each facility (P1, P2, P3) is a **fully self-contained node** with its own agent stack, ML models, data, and Docker configuration. Nodes collaborate via a **Federated Server Agent** that aggregates locally trained models without centralizing raw data.
+The main vehicle flow contacts the parking manager directly. Entry-gate and spot agents are also started, but their separate message protocols are not fully connected to that flow.
 
----
+| Component | Implemented role |
+| --- | --- |
+| `VehicleAgent` | Random initial battery, service selection, parking request, simulated stay, exit and invoice states |
+| `ParkingManagerAgent` | Capacity, queues, availability requests, redirect negotiation, and invoice calculation |
+| `ExitAgent` | Forwards vehicle departure metadata to its parking manager |
+| `WeatherAgent` | Fetches temperature and cloud cover for Rabat |
+| `SolarAgent` | Calculates simulated production using a weather-dependent formula |
+| `EnergyManagerAgent` | Loads a solar-output regressor and applies a demand-threshold decision |
+| `ElectricityGridAgent` | Records simulated energy exchanges in an internal balance |
+| `EntryGateAgent` / `SpotAgent` | Additional entry and spot behaviors, partially disconnected from the main flow |
+| `FederatedServerAgent` | Placeholder setup message; no aggregation behavior and not started by `main.py` |
 
-## Project Structure
+## Repository map
 
-```
-Px/
-├── agents/
-│   ├── coordinator_agent.py        # Orchestrates all agents within the facility
-│   ├── entry_gate_agent.py         # Manages vehicle entry and spot assignment
-│   ├── exit_agent.py               # Manages vehicle exit and billing
-│   ├── spot_agent.py               # Monitors individual parking spot status
-│   ├── vehicle_agent.py            # Tracks vehicle state and metadata
-│   ├── parking_manager_agent.py    # High-level capacity and policy management
-│   ├── energy_manager_agent.py     # Coordinates energy usage and storage
-│   ├── solar_agent.py              # Monitors and forecasts solar panel output
-│   ├── weather_agent.py            # Fetches and models weather conditions
-│   ├── ElectricityGridAgent.py     # Interfaces with the external electricity grid
-│   └── federated_server_agent.py   # Federated learning coordination
-│
-├── ml/
-│   ├── train_parking_model.py      # Trains occupancy prediction model
-│   ├── train_solar_ml.py           # Trains solar output prediction model
-│   └── models/
-│       ├── parking_ml_model.pkl
-│       ├── energy_encoder.pkl
-│       └── action_encoder.pkl
-│
-├── data/
-│   ├── parking_capacity.json       # Spot layout and capacity config
-│   ├── parking_capacity_Px.json    # Facility-specific capacity
-│   ├── energy_dataset.csv          # Historical energy data
-│   ├── parking_ml_dataset.csv      # Historical occupancy data
-│   └── parking_usage.csv           # Usage logs
-│
-├── main.py                         # Entry point for the facility node
-├── train_energy_model.py           # Energy regression model training
-├── energy_regressor.pkl            # Trained energy regressor
-├── docker-compose.yml              # Container orchestration
-├── requirements.txt                # Python dependencies
-└── prosody.cfg.lua                 # XMPP messaging config (agent communication)
-```
+`P1/`, `P2/`, and `P3/` each contain a node entry point, agent sources, datasets, model artifacts, and a Prosody configuration. Representative files:
 
----
+- [P1 entry point](P1/main.py)
+- [Parking manager](P1/agents/parking_manager_agent.py) and [vehicle state logic](P1/agents/vehicle_agent.py)
+- [Energy manager](P1/agents/energy_manager_agent.py) and [energy-training script](P1/train_energy_model.py)
+- [Requirements](P1/requirements.txt) and [Prosody Compose file](P1/docker-compose.yml)
+- [Archived console captures](P1/capture)
 
-## Agents
+There is no `coordinator_agent.py` source in the inspected tree, despite compiled cache entries with that name. The entry points orchestrate agent startup.
 
-| Agent | Role |
-|---|---|
-| `coordinator_agent` | Central hub — starts, stops, and routes messages between agents |
-| `entry_gate_agent` | Validates and admits vehicles, assigns spots |
-| `exit_agent` | Processes departures and computes session data |
-| `spot_agent` | Real-time monitoring of each individual parking spot |
-| `vehicle_agent` | Maintains vehicle identity and session state |
-| `parking_manager_agent` | Enforces capacity rules and availability policies |
-| `energy_manager_agent` | Balances solar, battery, and grid energy sources |
-| `solar_agent` | Reads solar panel output and predicts near-future generation |
-| `weather_agent` | Supplies weather data to inform energy and demand forecasts |
-| `ElectricityGridAgent` | Buys/sells power with the grid based on energy surplus/deficit |
-| `federated_server_agent` | Aggregates ML model updates from all facilities |
+## Setup for local evaluation
 
----
-
-## Machine Learning
-
-### Models per Facility
-
-| Model | File | Purpose |
-|---|---|---|
-| Parking occupancy | `ml/parking_ml_model.pkl` | Predicts available spots |
-| Solar output | `ml/solar_model.pkl` | Forecasts solar energy generation |
-| Energy regression | `energy_regressor.pkl` | Models energy consumption |
-| Weather | `ml/weather_model.pkl` | Local weather feature model |
-
-### Federated Learning
-
-Each facility trains its models **locally** on its own data. The `federated_server_agent` collects model weights from all nodes and performs **federated aggregation** — producing a global model that benefits from all facilities' data without any raw data leaving the node.
-
-### Training
+Use a disposable local environment. Python 3.11 is a reasonable starting point based on the committed bytecode, but the full dependency combination has not been validated. Requirements pin SPADE 3.3.3, NumPy 1.26.4, and pandas 2.0.3, with duplicate entries and other dependencies left unpinned.
 
 ```bash
-# Train the energy regression model
-python train_energy_model.py
-
-# Train the parking occupancy model
-python ml/train_parking_model.py
-
-# Train the solar prediction model
-python ml/train_solar_ml.py
+git clone https://github.com/oumas3/parking_multi_agent.git
+cd parking_multi_agent
+python -m venv .venv
 ```
 
----
+Activate the environment:
 
-## Getting Started
-
-### Prerequisites
-
-- Python 3.11+
-- Docker & Docker Compose
-- An XMPP server (Prosody, configured via `prosody.cfg.lua`)
-
-### Installation
+```powershell
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+```
 
 ```bash
-# Clone the repository
-git clone https://github.com/your-username/parking_multi_DEV.git
-cd parking_multi_DEV
-
-# Install dependencies for a facility (e.g., P1)
-cd P1
-pip install -r requirements.txt
+# Linux / macOS
+source .venv/bin/activate
 ```
 
-### Run a Facility Node
+Then work from the node directory, because code uses relative data and model paths:
 
 ```bash
 cd P1
+python -m pip install -r requirements.txt
+docker compose up -d
+```
+
+**Docker starts Prosody only.** It does not run Python agents. All three Compose files expose port 5222 and use the same container name, so do not start all three unchanged on one host.
+
+### Accounts and configuration
+
+Agent startup uses `auto_register=False`. Provision matching XMPP accounts on the `localhost` virtual host before launching. For example, the included server can be administered with:
+
+```bash
+docker exec -it prosody_latest prosodyctl adduser parking_manager_p1@localhost
+```
+
+Create the remaining P1 accounts used by [main.py](P1/main.py):
+
+- `entry_gate_p1`, `energy_manager_p1`, `solar_p1`, `weather_p1`, `exit_agent_p1`, and `grid_p1` at `localhost`.
+- `spot1` through `spot4` at `localhost`.
+- `vehicle1_p1` through `vehicle10_p1` at `localhost`.
+
+Each account's password must match its local agent configuration. Agent passwords and weather API keys are currently hard-coded: replace them with local configuration or environment-variable handling, and revoke any exposed active weather key. Setting environment variables alone will not change the current code.
+
+The Prosody configuration does not require encrypted client connections; keep this setup local. The account-registration command and the full agent startup procedure have not been executed during this review.
+
+Once configuration is ready, the P1 entry point is:
+
+```bash
 python main.py
 ```
 
-Repeat for P2 and P3 in separate terminals (or use Docker).
+It launches seven infrastructure agents, four spot agents, and ten vehicles, and then runs indefinitely. Vehicle stays are randomly selected between 90 and 150 seconds. Stop the process with Ctrl+C; graceful agent shutdown is not implemented. P2 and P3 have their own entry points, but the coordination issues below need resolution before claiming a successful three-node setup.
 
----
+## Machine learning and verification
 
-## Configuration
+### Solar-output regression used by the energy manager
 
-Each facility has its own `parking_capacity_Px.json` defining:
-
-- Total number of spots
-- Spot types (standard, EV charging, reserved, etc.)
-- Solar panel capacity
-- Grid connection parameters
-
-Edit this file before launching to match your physical setup.
-
----
-
-## Docker Deployment
-
-Each facility ships with its own `docker-compose.yml` for containerized deployment.
+From `P1/`:
 
 ```bash
-# Start facility P1
-cd P1
-docker-compose up --build
-
-# Start all 3 facilities (from project root)
-docker-compose -f P1/docker-compose.yml up -d
-docker-compose -f P2/docker-compose.yml up -d
-docker-compose -f P3/docker-compose.yml up -d
+python train_energy_model.py
 ```
 
----
+This script trains a `RandomForestRegressor` with 100 trees using `temperature` and `cloud_cover` to predict `solar_power`. It uses an 80/20 random split with seed 42 and writes `energy_regressor.pkl`, which the energy manager loads.
 
-## Data
+The script was successfully rerun on the committed **26-row P1 energy dataset** during a documentation review on **10 October 2026**. Its six-row test split printed **MSE 221.36** and **R² 0.92**. These are small-dataset smoke-check results, not evidence of real-world forecasting performance or system-level parking efficiency. The dataset's collection/generation provenance is not documented.
 
-| File | Description |
-|---|---|
-| `data/energy_dataset.csv` | Historical energy consumption and solar generation logs |
-| `data/parking_ml_dataset.csv` | Timestamped occupancy records used for ML training |
-| `data/parking_usage.csv` | Raw vehicle entry/exit event log |
-| `data/parking_capacity.json` | Global capacity configuration |
-| `data/parking_capacity_Px.json` | Facility-specific capacity override |
+### Other training artifacts
 
----
+| Script / artifact | Source-level finding |
+| --- | --- |
+| `ml/train_parking_model.py` | Random forest classifies an `action` label from occupancy, weather, and energy-state features; it is not an occupancy regressor |
+| Parking classifier output | Training paths depend on the working directory; running from `P1/ml` writes to `P1/models`, while committed artifacts are under `P1/ml/models` |
+| `ml/train_solar_ml.py` | References `data/solar_dataset.csv`, which is absent from the inspected tree |
+| Extra `.pkl` files | Present, but their provenance and runtime use are not established by filenames |
+| Federated learning | No model-update exchange, aggregation, or global-model evaluation is implemented in the server-agent source |
 
-## Tech Stack
+The parking classifier is not called in the inspected parking-manager code. Committed pickle artifacts were not loaded during this audit; the energy model was regenerated from the training script.
 
-- **Python 3.11** — Core runtime
-- **SPADE / XMPP** — Agent communication framework (via Prosody)
-- **scikit-learn** — Machine learning models
-- **Docker** — Containerized deployment
-- **Federated Aggregation** — Privacy-preserving distributed learning
+## Known coordination gaps
 
----
+- **Peer configuration:** P3's `OTHER_PARKINGS` includes P3 itself and omits P1; its availability request metadata also identifies the sender as P2.
+- **Redirect addressing:** managers send short labels such as `P2`, while vehicle code treats the destination as a message JID. Redirect handling can also send a duplicate parking request.
+- **Queue bookkeeping:** exit handling appends a freed space to `free_spots` and then assigns it to a queued vehicle without removing it from that list.
+- **Energy transfer:** managers send `ENERGY_REQUEST`, but no corresponding donation/transfer handler was found in the inspected sources.
+- **Protocol separation:** manager behaviors are added without SPADE message templates. Type filters occur after receipt; distinct message routing should be made explicit and tested. See [SPADE agent communications](https://spade-mas.readthedocs.io/en/latest/spade.html).
+- **Simulation consistency:** energy/power units, battery percentages, and billing calculations are mixed. Vehicle battery state is not updated through a charging process.
+- **Timing and state:** several periodic behaviors use 6000-second intervals despite shorter comments; capacity changes are in memory rather than continuously persisted.
 
-> Built as part of the **AGENT_SOLAR** research initiative — intelligent energy-aware multi-agent systems for sustainable urban infrastructure.
+## Focused next steps
+
+1. Move credentials into configuration and rotate any active exposed API key.
+2. Parameterize node IDs, peer JIDs, and capacity paths instead of maintaining three copied agent stacks.
+3. Correct redirect and queue invariants, then test a two-parking overflow scenario.
+4. Make energy-transfer messages and units consistent; separate implemented behavior from planned ML extensions.
+5. Add a reproducible environment, provisioning instructions, and automated simulation checks before advertising deployment readiness.
+
+**Acceptance target:** each vehicle occupies at most one space; occupied and free spaces never overlap; redirection reaches a valid peer JID; an exit frees exactly one space and generates one invoice. These are proposed checks, not passing test claims.
+
+## Attribution and reuse
+
+This repository is maintained at [oumas3/parking_multi_agent](https://github.com/oumas3/parking_multi_agent). The inspected materials do not establish individual or collaborator responsibilities, a publication, or a named funded research initiative, so none are inferred here.
+
+No license file was found. This documentation does not select or grant a new license.
