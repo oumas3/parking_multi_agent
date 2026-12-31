@@ -4,13 +4,13 @@ from spade.message import Message
 
 import asyncio
 import aiohttp
-
+import os 
 
 class WeatherAgent(Agent):
 
     class SendWeather(PeriodicBehaviour):
         async def run(self):
-            API_KEY = "6869391f9e855f24053d3f278e2fea30"
+            API_KEY = os.environ["OPENWEATHER_API_KEY"]
 
             CITY = "Rabat"
             COUNTRY = "MA"
