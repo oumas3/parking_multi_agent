@@ -108,8 +108,28 @@ Create the remaining P1 accounts used by [main.py](P1/main.py):
 - `spot1` through `spot4` at `localhost`.
 - `vehicle1_p1` through `vehicle10_p1` at `localhost`.
 
-Each account's password must match its local agent configuration. Agent passwords and weather API keys are currently hard-coded: replace them with local configuration or environment-variable handling, and revoke any exposed active weather key. Setting environment variables alone will not change the current code.
+### Secure credential configuration
 
+Weather API credentials and XMPP agent passwords
+are retrieved from environment variables rather
+than hard-coded in the source code.
+
+Required variables include:
+
+- `OPENWEATHER_API_KEY`
+- `XMPP_ENTRY_GATE_P1_PASSWORD`
+- `XMPP_PARKING_MANAGER_P1_PASSWORD`
+- `XMPP_VEHICLE1_P1_PASSWORD`
+
+Configure the corresponding variables for every
+agent in P1, P2 and P3 before starting the simulation.
+
+XMPP passwords must match the accounts provisioned
+on the Prosody server.
+
+Previously exposed credentials should be rotated.
+End-to-end execution with the updated configuration
+has not yet been verified.
 The Prosody configuration does not require encrypted client connections; keep this setup local. The account-registration command and the full agent startup procedure have not been executed during this review.
 
 Once configuration is ready, the P1 entry point is:
@@ -158,7 +178,8 @@ The parking classifier is not called in the inspected parking-manager code. Comm
 
 ## Focused next steps
 
-1. Move credentials into configuration and rotate any active exposed API key.
+1. Rotate previously exposed credentials, configure
+   environment variables, and validate XMPP authentication.
 2. Parameterize node IDs, peer JIDs, and capacity paths instead of maintaining three copied agent stacks.
 3. Correct redirect and queue invariants, then test a two-parking overflow scenario.
 4. Make energy-transfer messages and units consistent; separate implemented behavior from planned ML extensions.
