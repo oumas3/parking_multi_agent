@@ -17,7 +17,9 @@ from agents.spot_agent import SpotAgent
 # =====================================================
 CAPACITY_FILE = "data/parking_capacity_P1.json"
 PARKING_JID = "parking_manager_p1@localhost"
-
+def agent_password(jid: str) -> str:
+    username = jid.split("@")[0]
+    return os.environ[f"XMPP_{username.upper()}_PASSWORD"]
 # =====================================================
 # RESET PARKING CAPACITY
 # =====================================================
@@ -45,19 +47,48 @@ def reset_parking_capacity():
 async def main():
     reset_parking_capacity()
 
-    # -------------------------
-    # 1️⃣ Démarrage infrastructure
-    # -------------------------
-    entry_gate = EntryGateAgent("entry_gate_p1@localhost", "entry123")
-    parking = ParkingManagerAgent("parking_manager_p1@localhost", "parking123")
-    energy = EnergyManagerAgent("energy_manager_p1@localhost", "energy123")
-    solar = SolarAgent("solar_p1@localhost", "solar123")
-    weather = WeatherAgent("weather_p1@localhost", "weather123")
-    exit_agent = ExitAgent("exit_agent_p1@localhost", "exit123")
-    grid = ElectricityGridAgent("grid_p1@localhost", "grid123")
+    # Initialize infrastructure agents
+    entry_gate = EntryGateAgent(
+        "entry_gate_p1@localhost",
+        agent_password("entry_gate_p1@localhost")
+    )
 
+    parking = ParkingManagerAgent(
+        PARKING_JID,
+        agent_password(PARKING_JID)
+    )
+
+    energy = EnergyManagerAgent(
+        "energy_manager_p1@localhost",
+        agent_password("energy_manager_p1@localhost")
+    )
+
+    solar = SolarAgent(
+        "solar_p1@localhost",
+        agent_password("solar_p1@localhost")
+    )
+
+    weather = WeatherAgent(
+        "weather_p1@localhost",
+        agent_password("weather_p1@localhost")
+    )
+
+    exit_agent = ExitAgent(
+        "exit_agent_p1@localhost",
+        agent_password("exit_agent_p1@localhost")
+    )
+
+    grid = ElectricityGridAgent(
+        "grid_p1@localhost",
+        agent_password("grid_p1@localhost")
+    )
+
+    # Initialize parking spot agents
     spots = [
-        SpotAgent(f"spot{i}@localhost", "123")
+        SpotAgent(
+            f"spot{i}@localhost",
+            agent_password(f"spot{i}@localhost")
+        )
         for i in range(1, 5)
     ]
 
@@ -71,32 +102,33 @@ async def main():
         weather
     ] + spots
 
-    # Start infrastructure agents first
+    # Start infrastructure agents
     for agent in infrastructure_agents:
         await agent.start(auto_register=False)
 
-    print("[MAIN] ✅ Infrastructure démarrée, parking prêt, tous les spots prêts")
+    print("[MAIN] Infrastructure started successfully.")
 
-    # -------------------------
-    # 2️⃣ Démarrage véhicules
-    # -------------------------
+    # Initialize vehicle agents
     vehicles = [
-        VehicleAgent(f"vehicle{i}_p1@localhost", "vehicle123", PARKING_JID)
+        VehicleAgent(
+            f"vehicle{i}_p1@localhost",
+            agent_password(f"vehicle{i}_p1@localhost"),
+            PARKING_JID
+        )
         for i in range(1, 11)
     ]
 
-    # Démarrage séquentiel des véhicules avec petite pause
+    # Start vehicle agents
     for vehicle in vehicles:
         await vehicle.start(auto_register=False)
         await asyncio.sleep(0.5)
 
-    print("[MAIN] ✅ Tous les véhicules démarrés")
+    print("[MAIN] All vehicle agents started.")
 
-    # -------------------------
-    # 3️⃣ Laisser tourner indéfiniment
-    # -------------------------
+    # Keep the simulation running
     while True:
         await asyncio.sleep(1)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
